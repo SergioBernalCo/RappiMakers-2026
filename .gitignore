@@ -1,0 +1,7 @@
+backend/venv/
+backend/data/cache.parquet
+backend/.env
+__pycache__/
+*.pyc
+__MACOSX/
+._*

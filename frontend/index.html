@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Rappi Store Availability Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+    header { background: #FF441A; color: white; padding: 20px 40px; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 24px; }
+    header span { font-size: 14px; opacity: 0.8; }
+
+    .main { display: grid; grid-template-columns: 1fr 380px; gap: 24px; padding: 24px; max-width: 1500px; margin: 0 auto; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; grid-column: 1 / -1; }
+    .kpi-card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-left: 4px solid #FF441A; }
+    .kpi-card .label { font-size: 13px; color: #888; margin-bottom: 8px; }
+    .kpi-card .value { font-size: 28px; font-weight: 700; color: #FF441A; }
+    .kpi-card .sublabel { font-size: 12px; color: #aaa; margin-top: 4px; }
+    .kpi-card.green { border-left-color: #22c55e; }
+    .kpi-card.green .value { color: #22c55e; }
+    .kpi-card.blue { border-left-color: #3b82f6; }
+    .kpi-card.blue .value { color: #3b82f6; }
+    .kpi-card.yellow { border-left-color: #f59e0b; }
+    .kpi-card.yellow .value { color: #f59e0b; }
+
+    .filters { background: white; border-radius: 12px; padding: 16px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 0; grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .filters label { font-size: 13px; color: #666; font-weight: 600; }
+    .filters select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 13px; outline: none; cursor: pointer; }
+    .filters select:focus { border-color: #FF441A; }
+    .filter-badge { background: #fff3f0; color: #FF441A; border: 1px solid #FF441A; border-radius: 20px; padding: 4px 14px; font-size: 12px; font-weight: 600; }
+
+    .charts { display: flex; flex-direction: column; gap: 20px; }
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .card h3 { font-size: 15px; color: #555; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+
+    .anomaly-list { display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; }
+    .anomaly-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #fff5f5; border-radius: 8px; border-left: 3px solid #ef4444; font-size: 13px; }
+    .anomaly-item .ts { color: #666; }
+    .anomaly-item .val { font-weight: 700; color: #ef4444; }
+
+    .chat-panel { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: flex; flex-direction: column; height: 700px; position: sticky; top: 24px; }
+    .chat-header { background: #FF441A; color: white; padding: 16px 20px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 10px; }
+    .chat-header .dot { width: 10px; height: 10px; background: #4ade80; border-radius: 50%; }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { display: flex; gap: 8px; align-items: flex-start; }
+    .msg.user { flex-direction: row-reverse; }
+    .msg .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; background: #FF441A; color: white; }
+    .msg.user .avatar { background: #e0e0e0; }
+    .bubble { max-width: 80%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.5; background: #f1f1f1; }
+    .msg.user .bubble { background: #FF441A; color: white; border-radius: 16px 4px 16px 16px; }
+    .msg.bot .bubble { border-radius: 4px 16px 16px 16px; }
+    .chat-input { padding: 12px; border-top: 1px solid #eee; display: flex; gap: 8px; }
+    .chat-input input { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 24px; outline: none; font-size: 14px; }
+    .chat-input input:focus { border-color: #FF441A; }
+    .chat-input button { background: #FF441A; color: white; border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+    .chat-input button:disabled { background: #ccc; }
+    .suggestion-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
+    .chip { background: #fff3f0; border: 1px solid #FF441A; color: #FF441A; border-radius: 16px; padding: 4px 12px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+    .chip:hover { background: #FF441A; color: white; }
+    .loading::after { content: '...'; animation: dots 1s steps(3, end) infinite; }
+    @keyframes dots { 0%,20%{content:'.'} 40%{content:'..'} 60%,100%{content:'...'} }
+
+    .trend-up { color: #22c55e; font-weight: 700; }
+    .trend-down { color: #ef4444; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div style="font-size:32px">🏪</div>
+  <div>
+    <h1>Store Availability Dashboard</h1>
+    <span>Rappi Engineering · Monitoreo sintético de tiendas visibles</span>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- KPIs -->
+  <div class="kpis">
+    <div class="kpi-card">
+      <div class="label">Total Registros</div>
+      <div class="value" id="kpi-total">—</div>
+      <div class="sublabel">mediciones cargadas</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="label">Pico Máximo</div>
+      <div class="value" id="kpi-max">—</div>
+      <div class="sublabel">tiendas visibles simultáneas</div>
+    </div>
+    <div class="kpi-card blue">
+      <div class="label">Promedio General</div>
+      <div class="value" id="kpi-avg">—</div>
+      <div class="sublabel">tiendas visibles promedio</div>
+    </div>
+    <div class="kpi-card yellow">
+      <div class="label">Anomalías Detectadas</div>
+      <div class="value" id="kpi-anomalies">—</div>
+      <div class="sublabel">caídas bajo umbral estadístico</div>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <div class="filters" style="grid-column: 1 / -1;">
+    <label>🔍 Filtrar por día:</label>
+    <select id="filter-day" onchange="applyFilter()">
+      <option value="all">Todos los días</option>
+    </select>
+    <label>📊 Vista del gráfico principal:</label>
+    <select id="filter-chart" onchange="applyFilter()">
+      <option value="line">Serie temporal</option>
+      <option value="bar">Barras</option>
+    </select>
+    <span class="filter-badge" id="filter-status">Mostrando todos los datos</span>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts">
+
+    <!-- Gráfico principal -->
+    <div class="card">
+      <h3>📈 Tiendas visibles en el tiempo</h3>
+      <canvas id="chart-main" height="160"></canvas>
+    </div>
+
+    <!-- Fila de 2 gráficos -->
+    <div class="charts-row">
+      <div class="card">
+        <h3>📅 Promedio por día</h3>
+        <canvas id="chart-day" height="220"></canvas>
+      </div>
+      <div class="card">
+        <h3>🕐 Patrón por hora del día</h3>
+        <canvas id="chart-hour" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- Anomalías -->
+    <div class="card">
+      <h3>🕐 Hora de menor disponibilidad por día</h3>
+      <div class="anomaly-list" id="anomaly-list"></div>
+    </div>
+
+    <!-- Info dataset -->
+    <div class="card">
+      <h3>📋 Información del dataset</h3>
+      <div id="table-container"></div>
+    </div>
+
+  </div>
+
+  <!-- Chatbot -->
+  <div class="chat-panel">
+    <div class="chat-header">
+      <div class="dot"></div>
+      <div>
+        <div style="font-weight:600">Rappi AI Assistant</div>
+        <div style="font-size:12px; opacity:0.8">Powered by LLaMA 3.3 · Groq</div>
+      </div>
+    </div>
+    <div class="chat-messages" id="chat-messages">
+      <div class="msg bot">
+        <div class="avatar">🤖</div>
+        <div class="bubble">Hola! Soy el asistente analítico de Rappi. Puedo responder preguntas sobre disponibilidad de tiendas, tendencias, anomalías y más. ¿En qué te ayudo?</div>
+      </div>
+    </div>
+    <div class="suggestion-chips">
+      <span class="chip" onclick="askSuggestion(this)">¿Cuál fue el pico máximo?</span>
+      <span class="chip" onclick="askSuggestion(this)">¿Qué día tuvo más tiendas?</span>
+      <span class="chip" onclick="askSuggestion(this)">Explica las anomalías detectadas</span>
+      <span class="chip" onclick="askSuggestion(this)">¿En qué hora hay más tiendas?</span>
+      <span class="chip" onclick="askSuggestion(this)">Dame un resumen ejecutivo</span>
+    </div>
+    <div class="chat-input">
+      <input type="text" id="chat-input" placeholder="Escribe tu pregunta..." onkeydown="if(event.key==='Enter') sendMessage()" />
+      <button id="send-btn" onclick="sendMessage()">➤</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+let chartMain = null, chartDay = null, chartHour = null;
+let allTimeseries = [];
+let allByDay = [];
+
+async function loadData() {
+  try {
+    const [kpis, ts, byDay, byHour, anomalies] = await Promise.all([
+      fetch(`${API}/kpis`).then(r => r.json()),
+      fetch(`${API}/timeseries`).then(r => r.json()),
+      fetch(`${API}/by-day`).then(r => r.json()),
+      fetch(`${API}/by-hour`).then(r => r.json()),
+      fetch(`${API}/anomalies`).then(r => r.json()),
+    ]);
+
+    allTimeseries = ts;
+    allByDay = byDay;
+
+    // KPIs
+    document.getElementById("kpi-total").textContent = kpis.total_registros?.toLocaleString() ?? "—";
+    document.getElementById("kpi-max").textContent = kpis.valor_maximo?.toLocaleString() ?? "—";
+    document.getElementById("kpi-avg").textContent = kpis.valor_promedio?.toLocaleString() ?? "—";
+    document.getElementById("kpi-anomalies").textContent = anomalies.total_anomalias?.toLocaleString() ?? "—";
+
+    // Filtro de días
+    const select = document.getElementById("filter-day");
+    byDay.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.day;
+      opt.textContent = d.day;
+      select.appendChild(opt);
+    });
+
+    // Gráficos
+    renderMain(ts, "line");
+    renderByDay(byDay);
+    renderByHour(byHour);
+    renderAnomalies(anomalies);
+    renderInfoTable(kpis);
+
+  } catch(e) {
+    console.error("Error:", e);
+  }
+}
+
+function applyFilter() {
+  const day = document.getElementById("filter-day").value;
+  const chartType = document.getElementById("filter-chart").value;
+
+  let filtered = allTimeseries;
+  if (day !== "all") {
+    filtered = allTimeseries.filter(d => d.hour.startsWith(day));
+    document.getElementById("filter-status").textContent = `Mostrando: ${day}`;
+  } else {
+    document.getElementById("filter-status").textContent = "Mostrando todos los datos";
+  }
+
+  renderMain(filtered, chartType);
+}
+
+function renderMain(ts, type) {
+  const labels = ts.map(d => {
+    const date = new Date(d.hour);
+    return date.toLocaleDateString("es-CO", { month: "short", day: "numeric", hour: "2-digit" });
+  });
+  const values = ts.map(d => Math.round(d.value));
+  const ctx = document.getElementById("chart-main").getContext("2d");
+  if (chartMain) chartMain.destroy();
+  chartMain = new Chart(ctx, {
+    type,
+    data: {
+      labels,
+      datasets: [{
+        label: "Tiendas visibles",
+        data: values,
+        borderColor: "#FF441A",
+        backgroundColor: type === "line" ? "rgba(255,68,26,0.08)" : "#FF441A",
+        fill: type === "line",
+        tension: 0.4,
+        pointRadius: 3,
+        borderWidth: 2,
+        borderRadius: type === "bar" ? 6 : 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `Tiendas: ${ctx.parsed.y.toLocaleString()}` } }
+      },
+      scales: {
+        y: { ticks: { callback: v => (v/1000000).toFixed(1) + "M" } },
+        x: { ticks: { maxTicksLimit: 12, font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+function renderByDay(byDay) {
+  const ctx = document.getElementById("chart-day").getContext("2d");
+  if (chartDay) chartDay.destroy();
+  chartDay = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: byDay.map(d => d.day),
+      datasets: [
+        { label: "Promedio", data: byDay.map(d => d.promedio), backgroundColor: "#FF441A", borderRadius: 6 },
+        { label: "Máximo", data: byDay.map(d => d.maximo), backgroundColor: "#fca5a5", borderRadius: 6 },
+        { label: "Mínimo", data: byDay.map(d => d.minimo), backgroundColor: "#fed7aa", borderRadius: 6 },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: "top", labels: { font: { size: 11 } } } },
+      scales: {
+        y: { ticks: { callback: v => (v/1000000).toFixed(1) + "M" } }
+      }
+    }
+  });
+}
+
+function renderByHour(byHour) {
+  const ctx = document.getElementById("chart-hour").getContext("2d");
+  if (chartHour) chartHour.destroy();
+  chartHour = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: byHour.map(d => `${d.hora}:00`),
+      datasets: [{
+        label: "Tiendas promedio",
+        data: byHour.map(d => d.value),
+        backgroundColor: byHour.map(d => {
+          if (d.value > 4000000) return "#22c55e";
+          if (d.value > 2000000) return "#f59e0b";
+          return "#ef4444";
+        }),
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `${ctx.parsed.y.toLocaleString()} tiendas` } }
+      },
+      scales: {
+        y: { ticks: { callback: v => (v/1000000).toFixed(1) + "M" } },
+        x: { ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+function renderAnomalies(anomalies) {
+  const list = document.getElementById("anomaly-list");
+  if (!anomalies.anomalies?.length) {
+    list.innerHTML = "<p style='color:#aaa; font-size:13px'>No hay datos disponibles.</p>";
+    return;
+  }
+  list.innerHTML = anomalies.anomalies.map(a => `
+    <div class="anomaly-item">
+      <span class="ts">📅 ${a.day}</span>
+      <span class="ts">🕐 ${new Date(a.hour).toLocaleTimeString("es-CO", {hour: "2-digit", minute:"2-digit"})}</span>
+      <span class="val">${a.value.toLocaleString()} tiendas</span>
+    </div>
+  `).join("");
+}
+
+function renderInfoTable(kpis) {
+  document.getElementById("table-container").innerHTML = `
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <tbody>
+        <tr style="background:#fafafa"><td style="padding:8px 12px; color:#888; width:40%">Métrica</td><td style="padding:8px 12px; font-weight:600">${kpis.metricas?.[0] ?? "—"}</td></tr>
+        <tr><td style="padding:8px 12px; color:#888">Región</td><td style="padding:8px 12px; font-weight:600">${kpis.regiones?.[0] ?? "—"}</td></tr>
+        <tr style="background:#fafafa"><td style="padding:8px 12px; color:#888">Fecha inicio</td><td style="padding:8px 12px; font-weight:600">${kpis.fecha_inicio ?? "—"}</td></tr>
+        <tr><td style="padding:8px 12px; color:#888">Fecha fin</td><td style="padding:8px 12px; font-weight:600">${kpis.fecha_fin ?? "—"}</td></tr>
+        <tr style="background:#fafafa"><td style="padding:8px 12px; color:#888">Valor mínimo</td><td style="padding:8px 12px; font-weight:600">${kpis.valor_minimo?.toLocaleString() ?? "—"}</td></tr>
+        <tr><td style="padding:8px 12px; color:#888">Valor máximo</td><td style="padding:8px 12px; font-weight:600">${kpis.valor_maximo?.toLocaleString() ?? "—"}</td></tr>
+      </tbody>
+    </table>
+  `;
+}
+
+// Chatbot
+function addMessage(role, text) {
+  const container = document.getElementById("chat-messages");
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  div.innerHTML = `<div class="avatar">${role === "bot" ? "🤖" : "👤"}</div><div class="bubble">${text}</div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div;
+}
+
+async function sendMessage() {
+  const input = document.getElementById("chat-input");
+  const btn = document.getElementById("send-btn");
+  const question = input.value.trim();
+  if (!question) return;
+  addMessage("user", question);
+  input.value = "";
+  btn.disabled = true;
+  const loadingDiv = addMessage("bot", '<span class="loading">Pensando</span>');
+  try {
+    const res = await fetch(`${API}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+    const data = await res.json();
+    loadingDiv.querySelector(".bubble").textContent = data.answer ?? data.error;
+  } catch(e) {
+    loadingDiv.querySelector(".bubble").textContent = "❌ Error conectando con el backend.";
+  }
+  btn.disabled = false;
+}
+
+function askSuggestion(chip) {
+  document.getElementById("chat-input").value = chip.textContent;
+  sendMessage();
+}
+
+loadData();
+</script>
+</body>
+</html>
